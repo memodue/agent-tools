@@ -20,7 +20,7 @@ export function clampUnlock({ requestedUnix, nowUnix, feeTable = null }) {
 }
 export function lamportsText(lamports) {
   const sol = lamports / 1e9;
-  return `${Number(sol.toFixed(6))} SOL`;
+  return `${Number(sol.toFixed(6))} devnet SOL`;
 }
 export async function fetchFeeTable({ web3, connection, programId = void 0 }) {
   try {
@@ -93,7 +93,7 @@ function readFeeRuleText(feeTable) {
 }
 export function tierRuleText(feeTable = null) {
   const { maxUnlockSecs, maxGraceSecs, minLockSecs, minGraceSecs } = tierCaps(feeTable);
-  return `Unlock within ${spanText(maxUnlockSecs)} of creating (at least ${spanText(minLockSecs)} after creating). Readable for at least ${spanText(minGraceSecs)} and at most ${spanText(maxGraceSecs)} after unlock, then the gate stops releasing the key. A takedown stops it at once. Unlock and expiry follow the Solana chain clock, not your device. Each reader connects a Solana wallet (Phantom) and pays ${readFeeRuleText(feeTable)} plus about 0.00002 SOL in network and gate fees per read, plus a small Solana rent amount set by the network, which comes back when the reader claims it. ${TIER1_GATE_FEE_NOTE}`;
+  return `Unlock within ${spanText(maxUnlockSecs)} of creating (at least ${spanText(minLockSecs)} after creating). Readable for at least ${spanText(minGraceSecs)} and at most ${spanText(maxGraceSecs)} after unlock, then the gate stops releasing the key. A takedown stops it at once. Unlock and expiry follow the Solana chain clock, not your device. Each reader connects a Solana wallet (Phantom) and pays ${readFeeRuleText(feeTable)} plus about 0.00002 devnet SOL in network and gate fees per read, plus a small Solana rent amount set by the network, which comes back when the reader claims it. ${TIER1_GATE_FEE_NOTE}`;
 }
 const randomKey = () => crypto.getRandomValues(new Uint8Array(32));
 export async function createGatedNote({ web3, connection, payer, gateConfig, klass = CLASS_HUMAN, text, requestedUnix, readableSecs, reader = null, allowEarlyClose = false, nowUnix = Math.floor(Date.now() / 1e3), feeTable = null, pageHref, sealNote, wrapK2, writeGatedAccount, onStep = () => {

@@ -122,9 +122,9 @@ export function closeSplit({ noteLamports, tombLamports = 0 }) {
   return { tomb, creator: total - tomb };
 }
 export function closeResultText({ split, sol, keeper = false, creatorLabel = "the creator" }) {
-  const tomb = split.tomb > 0 ? ` ${sol(split.tomb)} SOL stays on Solana as the note's permanent tombstone, which marks a closed note so its address can't be reused (MemoDue does not control, own or direct it).` : "";
-  if (!keeper) return `Closed. ${sol(split.creator)} SOL of rent went back to this wallet, which also paid the network fee (about 0.000005 SOL) for the close.${tomb}`;
-  return `Closed. ${sol(split.creator)} SOL of rent went back to the creator ${creatorLabel}. You get nothing for closing.${tomb}`;
+  const tomb = split.tomb > 0 ? ` ${sol(split.tomb)} devnet SOL stays on Solana as the note's permanent tombstone, which marks a closed note so its address can't be reused (MemoDue does not control, own or direct it).` : "";
+  if (!keeper) return `Closed. ${sol(split.creator)} devnet SOL of rent went back to this wallet, which also paid the network fee (about 0.000005 devnet SOL) for the close.${tomb}`;
+  return `Closed. ${sol(split.creator)} devnet SOL of rent went back to the creator ${creatorLabel}. You get nothing for closing.${tomb}`;
 }
 export function afterCloseText() {
   return "The account is gone, so the gate no longer releases its key part: the link cannot be read any more.";

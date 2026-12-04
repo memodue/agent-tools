@@ -50,7 +50,7 @@ export function pendingClaimsForNote(storage, note) {
 export function heldReadText(claim) {
   const r = String(claim.reader);
   const n = rentSol(claim.rentLamports);
-  const held = n ? `, and about ${n} SOL of Solana rent from it is still held` : ", and Solana rent from it is still held";
+  const held = n ? `, and about ${n} devnet SOL of Solana rent from it is still held` : ", and Solana rent from it is still held";
   return `A read of this note was already made in this browser with wallet ${r.slice(0, 4)}…${r.slice(-4)}${held}. Claim it back below. Reading again would charge the read fee again.`;
 }
 export async function chainRentLamports(connection, space) {
@@ -77,16 +77,16 @@ export function rentSol(lamports) {
 }
 export function claimRentButtonText(lamports) {
   const n = rentSol(lamports);
-  return n ? `Claim back Solana rent (~${n} SOL)` : "Claim back Solana rent";
+  return n ? `Claim back Solana rent (~${n} devnet SOL)` : "Claim back Solana rent";
 }
 export function pendingTotalText(claims) {
   if (!claims.length) return "No Solana rent to claim back for this wallet.";
   const known = claims.every((c) => rentKnown(c.rentLamports));
   const count = `${claims.length} read${claims.length === 1 ? "" : "s"} with Solana rent to claim back`;
-  const total = known ? `: about ${rentSol(claims.reduce((n, c) => n + c.rentLamports, 0))} SOL in all` : "";
+  const total = known ? `: about ${rentSol(claims.reduce((n, c) => n + c.rentLamports, 0))} devnet SOL in all` : "";
   return `${count}${total}. Each claim is one wallet approval; only the network fee is spent.`;
 }
-export const RENT_EXPLAINER = "Solana requires this rent for any new account, here the gate's computation account for your read. It is not a MemoDue fee. You can claim the rent back once that account is closed; only the network fee is spent.";
+export const RENT_EXPLAINER = "Solana requires this rent for any new account, here the gate's computation account for your read. It is not a MemoDue fee. You can claim the rent back once that account is closed. The read fee and network fees are not returned.";
 export const TIER1_GATE_FEE_NOTE = "Fees charged by the Tier 1 gate network are set by that third-party network, are not controlled, received or set by MemoDue, may change without notice, and are separate from MemoDue's own create and read fees.";
 export function assertReadFeeWithinCap(readFeeLamports, rentLamports, maxFee) {
   let cap;

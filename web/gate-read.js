@@ -101,10 +101,10 @@ export function gateRefusalText(result, tier) {
   if (result.cancelled) return "The wallet request was cancelled. Nothing was signed or paid.";
   if (result.feeUnknown) return readFeeErrorText(result.feeUnknown, null);
   if (result.noFunds) {
-    const rentBit = rentSol(result.noFunds.rentLamports) ? `about ${rentSol(result.noFunds.rentLamports)} SOL of Solana rent you claim back after reading` : "Solana rent you claim back after reading";
+    const rentBit = rentSol(result.noFunds.rentLamports) ? `about ${rentSol(result.noFunds.rentLamports)} devnet SOL of Solana rent you claim back after reading` : "Solana rent you claim back after reading";
     const keep = rentSol(result.noFunds.keepLamports ?? WALLET_RENT_EXEMPT_LAMPORTS);
-    const keepBit = keep ? `about ${keep} SOL that Solana requires your wallet to keep` : "the amount Solana requires your wallet to keep";
-    return `Your wallet ${short(result.noFunds.reader)} has ${sol(result.noFunds.balance)} on devnet. A read needs at least ${sol(result.noFunds.needed)}: ${readFeeText(result.noFunds.readFeeLamports)}, about 0.00002 SOL of network and gate fees, ${rentBit}, and ${keepBit}. ${TIER1_GATE_FEE_NOTE}`;
+    const keepBit = keep ? `about ${keep} devnet SOL that Solana requires your wallet to keep` : "the amount Solana requires your wallet to keep";
+    return `Your wallet ${short(result.noFunds.reader)} has ${sol(result.noFunds.balance)} on devnet. A read needs at least ${sol(result.noFunds.needed)}: ${readFeeText(result.noFunds.readFeeLamports)}, about 0.00002 devnet SOL of network and gate fees, ${rentBit}, and ${keepBit}. ${TIER1_GATE_FEE_NOTE}`;
   }
   if (result.limited) return `The ${tier} gate is busy (${result.limited}). Try again in a minute.`;
   if (result.gate?.name === "ReaderSanctioned") return `This wallet can't read notes: it is flagged by a sanctions list MemoDue enforces, so the ${tier} gate does not release the key to it. Nothing was signed or paid.`;
@@ -114,12 +114,12 @@ export function gateRefusalText(result, tier) {
     const signature = info.queueSig ?? info.queueSignature ?? info.signature;
     const computation = info.computation ?? info.pendingClaim?.computation;
     const where = [signature ? `Signature ${signature}.` : null, computation ? `Computation ${computation}.` : null].filter(Boolean).join(" ");
-    return `This read was paid and is pending. No callback arrived in time. ${where} Reading again pays the read fee again. This payment cannot be resumed into the note text. The Solana rent can be claimed back later. The read fee is not returned.`.replace(/ +/g, " ").trim();
+    return `This read was paid and is pending. No callback arrived in time. ${where} Reading again pays the read fee again. This payment cannot be resumed into the note text. The Solana rent can be claimed back later. The read fee is not returned, except where the Australian Consumer Law requires.`.replace(/ +/g, " ").trim();
   }
   if (result.denied) return `The ${tier} gate refused: ${result.denied}.`;
   return `The ${tier} gate could not be reached. Try again later.`;
 }
-const sol = (lamports) => `${Number((lamports / 1e9).toFixed(6))} SOL`;
+const sol = (lamports) => `${Number((lamports / 1e9).toFixed(6))} devnet SOL`;
 const short = (key) => key ? `${key.slice(0, 4)}…${key.slice(-4)}` : "";
 export function readFeeText(readFeeLamports = null) {
   return readFeeLamports == null ? "the MemoDue read fee (loading…)" : `the MemoDue read fee of ${sol(readFeeLamports)}`;
@@ -134,10 +134,10 @@ export function readFeeErrorText(reason = null, retrySecs = 15) {
 }
 function rentPhrase(lamports) {
   const n = rentSol(lamports);
-  return n ? `about ${n} SOL of Solana rent` : "Solana rent";
+  return n ? `about ${n} devnet SOL of Solana rent` : "Solana rent";
 }
 export function tier1CostText({ readLamports = 21e3, frontLamports = null, readFeeLamports = null } = {}) {
-  return `Reading costs ${readFeeText(readFeeLamports)} plus about ${sol(readLamports)} in network and gate fees, paid by your wallet, with one wallet approval. Your wallet also pays ${rentPhrase(frontLamports)}, which comes back when you claim it after reading. ${RENT_EXPLAINER} ${TIER1_GATE_FEE_NOTE}`;
+  return `Reading costs ${readFeeText(readFeeLamports)} plus about ${sol(readLamports)} in network and gate fees, paid by your wallet, with one wallet approval. Your wallet also pays ${rentPhrase(frontLamports)}, which comes back when you claim it after reading. If a read stalls, the read fee is not returned, and trying again pays it again. ${RENT_EXPLAINER} ${TIER1_GATE_FEE_NOTE}`;
 }
 export function tier1StepText(_step = 1, { readLamports = 21e3, frontLamports = null, readFeeLamports = null } = {}) {
   const fee = readFeeLamports ? `${sol(readFeeLamports)} read fee, ` : "";
@@ -145,6 +145,6 @@ export function tier1StepText(_step = 1, { readLamports = 21e3, frontLamports = 
 }
 export function rentHeldText({ frontLamports = null } = {}) {
   const n = rentSol(frontLamports);
-  const lead = n ? `About ${n} SOL of Solana rent from this read is still held for you.` : "Solana rent from this read is still held for you.";
+  const lead = n ? `About ${n} devnet SOL of Solana rent from this read is still held for you.` : "Solana rent from this read is still held for you.";
   return `${lead} Tap “Claim back Solana rent” now, or later on the reclaim page; it is saved in this browser and can also be found from your wallet's history.`;
 }
