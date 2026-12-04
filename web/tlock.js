@@ -50,7 +50,7 @@ function quicknetClient() {
 export async function assertQuicknetInfo(info = null) {
   const resolved = info ?? await (await quicknetClient()).chain().info();
   if (resolved.hash !== QUICKNET_HASH || resolved.public_key !== QUICKNET_PUBLIC_KEY || resolved.period !== QUICKNET_PERIOD || resolved.genesis_time !== QUICKNET_GENESIS || resolved.schemeID !== QUICKNET_SCHEME || resolved.metadata?.beaconID !== QUICKNET_BEACON_ID) {
-    throw new Error("drand quicknet info did not match the pinned parameters");
+    throw new Error("The time-lock network info did not match the pinned parameters");
   }
   return resolved;
 }
@@ -158,7 +158,7 @@ export async function sealNote(plaintext, rawKey, revealUnix) {
 export async function decryptHybrid(ciphertext, rawKey, iv) {
   const meta = readTlockMeta(ciphertext);
   if (meta.chainHash !== QUICKNET_HASH) {
-    throw new Error("refusing a tlock ciphertext for a different drand chain");
+    throw new Error("Refusing a time-lock ciphertext for a different time-lock chain");
   }
   if (Date.now() < meta.published * 1e3) {
     throw new Error(`too early to decrypt the ciphertext - decryptable at round ${meta.round}`);
@@ -176,7 +176,7 @@ export async function openHybridNote({ ciphertext, iv, rawKey, revealUnix, nowUn
   }
   const meta = readTlockMeta(ciphertext);
   if (meta.chainHash !== QUICKNET_HASH) {
-    throw new Error("refusing a tlock ciphertext for a different drand chain");
+    throw new Error("Refusing a time-lock ciphertext for a different time-lock chain");
   }
   if (meta.published < revealUnix) {
     throw new Error("tlock round opens before the published reveal time");
