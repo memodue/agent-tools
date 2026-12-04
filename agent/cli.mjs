@@ -1,7 +1,6 @@
 #!/usr/bin/env node
-import { randomBytes } from "node:crypto";
-import { closeSync, constants, fchmodSync, fstatSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { readFileSync } from "node:fs";
+import { writeLinkFile } from "./link-file.mjs";
 import { callTool, serverContext } from "./mcp.mjs";
 import { redactNoteSecrets, resultJson } from "./result-json.mjs";
 import { closeAgentRpc } from "./rpc.mjs";
@@ -11,7 +10,7 @@ export function cliGateDeps(opts, env = process.env) {
 export const CLI_USAGE = Object.freeze({ global: `usage: node agent/cli.mjs <command> [flags]
 Commands:
   quote [--tier tier1] [--class human|agent] [--text <text> | --text-file <file>]
-  create [--tier tier1] (--in <duration> | --at <ISO time>) [--readable <duration>] (--text <text> | --text-file <file>) [--reader <wallet>] [--allow-early-close] [--max-fee <lamports>] [--link-out <file>]
+  create [--tier tier1] (--in <duration> | --at <ISO time>) [--readable <duration>] (--text <text> | --text-file <file>) [--reader <wallet>] [--allow-early-close] [--max-fee <lamports>] --link-out <file>
   status <account>
   read (<link> | --link-file <file>) [--claim-rent] [--max-fee <lamports>] [--out <file>] [--ignore-gate-status]
   claim-rent [--computation <account>] [--fee-payer <keypair>]
@@ -22,10 +21,10 @@ An unknown flag stops the command and lists the valid flags. Nothing is fetched 
 Exit codes: 0 success (status exits 0 for waiting, expired, or closed-or-missing); 1 a refusal; 2 an unexpected error.
 node agent/cli.mjs --help
 node agent/cli.mjs <command> --help`, quote: `usage: node agent/cli.mjs quote [--tier tier1] [--class human|agent]
-Prints the live create fee, read fee, caps, readCostLamports, shortNoteRentLamports, shortNoteAccountLen, rentPerByteLamports and createTxLamports as JSON. shortNoteRentLamports is rent for a shortNoteAccountLen-byte note. rentPerByteLamports is the network rent-exempt rate (tombstoneLamports is the 0-byte minimum; a short note adds shortNoteAccountLen times this rate). A note's account is shortNoteAccountLen plus one byte per UTF-8 byte of text above the 13-byte short-note example. --text or --text-file also returns textNoteAccountLen and textNoteRentLamports for that text. createTxLamports is the create transaction's network fee (10,000 lamports at the time of writing), not the MemoDue create fee.`, create: `usage: node agent/cli.mjs create [--tier tier1] (--in <duration> | --at <ISO time>) [--readable <duration>] (--text <text> | --text-file <file>) [--reader <wallet>] [--allow-early-close] [--max-fee <lamports>] [--link-out <file>]
+Prints the live create fee, read fee, caps, readCostLamports, shortNoteRentLamports, shortNoteAccountLen, rentPerByteLamports and createTxLamports as JSON. shortNoteRentLamports is rent for a shortNoteAccountLen-byte note. rentPerByteLamports is the network rent-exempt rate (tombstoneLamports is the 0-byte minimum; a short note adds shortNoteAccountLen times this rate). A note's account is shortNoteAccountLen plus one byte per UTF-8 byte of text above the 13-byte short-note example. --text or --text-file also returns textNoteAccountLen and textNoteRentLamports for that text. createTxLamports is the create transaction's network fee (10,000 lamports at the time of writing), not the MemoDue create fee.`, create: `usage: node agent/cli.mjs create [--tier tier1] (--in <duration> | --at <ISO time>) [--readable <duration>] (--text <text> | --text-file <file>) [--reader <wallet>] [--allow-early-close] [--max-fee <lamports>] --link-out <file>
 --in is how long until unlock (default 5m). --readable is the reading window after unlock (default 24h; status reports it as expiryUnix). --grace is an alias for --readable.
 --allow-early-close lets any wallet close the note from its unlock time (set at create, cannot be changed later). Without it nobody, the creator included, can close the note before the reading window ends.
---max-fee is the most you agree to pay as the create fee. --link-out writes the secret link to a mode 0600 file only after the create is confirmed. A create that fails does not leave that file.`, status: `usage: node agent/cli.mjs status <account>
+--max-fee is the most you agree to pay as the create fee. --link-out is required: the secret link is written to that mode 0600 file and is never printed, also when the create is sent but not confirmed. The file is written when the create transaction is sent. The file must not already exist, must not be a symlink, and its folder must exist. A create refused before it is sent (including a missing, existing or bad --link-out) signs nothing, pays nothing and leaves the path untouched.`, status: `usage: node agent/cli.mjs status <account>
 Address only. No key and no fee. Exits 0 when the status is fetched, including when phase is waiting, expired, or closed-or-missing. Exits 1 only if the status cannot be read.`, read: `usage: node agent/cli.mjs read (<link> | --link-file <file>) [--claim-rent] [--max-fee <lamports>] [--out <file>] [--ignore-gate-status]
 --claim-rent claims the Solana rent this read holds (and any other unclaimed read rent of this wallet) in a later transaction.
 --max-fee caps the read fee plus the read rent. Above that, nothing is signed.
@@ -35,55 +34,13 @@ Address only. No key and no fee. Exits 0 when the status is fetched, including w
 The tools wait 180 seconds for the gate callback (MEMODUE_GATE_TIMEOUT_MS, milliseconds or a duration such as 180s). If none arrives the result is gate-timeout: the read was paid and is pending. A repeat read pays again.`, "claim-rent": `usage: node agent/cli.mjs claim-rent [--computation <account>] [--fee-payer <keypair>]
 Returns the Solana rent a paid read holds. --computation is the computation account (for example from gate-timeout). Omit it to claim every unclaimed read of this wallet.
 --fee-payer (or MEMODUE_KEYPAIR) pays the network fee. The original payer receives the lamports. Finding pending rent and confirming the claim can take about 80 seconds; the CLI prints progress on stderr while it prepares and confirms.`, close: `usage: node agent/cli.mjs close <account>
-By default nobody, the creator included, can close a note before its reading window ends (--readable at create; status reports it as expiryUnix): close refuses, prints the end time and sends nothing. A note created with --allow-early-close can be closed by any wallet from its unlock time; the rent always goes to the creator.
-Creator only. Returns the note rent, minus the permanent tombstone. Confirmation can take about 80 seconds; progress is printed on stderr.` });
+A note stays open until its reading window ends (--readable at create; status reports it as expiryUnix). Before then nobody, the creator included, can close it: close refuses, prints the end time and sends nothing. The exception is a note created with --allow-early-close: any wallet can close it from its unlock time. After expiry any wallet can close it. Either way the rent, minus the permanent tombstone, goes back to the creator; the closer pays only the network fee and gets nothing. Confirmation can take about 80 seconds; progress is printed on stderr.` });
 export function helpTopic(command, opts = {}) {
   if (opts.help === true || opts.h === true) return CLI_USAGE[command] ? command : "global";
   if (!command || command === "help" || command === "--help" || command === "-h") return "global";
   return null;
 }
-export function writeLinkFile(path, contents, { trailingNewline = true } = {}) {
-  if (constants.O_NOFOLLOW === void 0) throw new Error("link-out requires a platform with O_NOFOLLOW support");
-  try {
-    const fd2 = openSync(path, constants.O_WRONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-    try {
-      const stat = fstatSync(fd2);
-      if (!stat.isFile() || stat.nlink !== 1) throw new Error("link-out must be a regular file with no hard links");
-    } finally {
-      closeSync(fd2);
-    }
-  } catch (error) {
-    if (error.code !== "ENOENT") throw error;
-  }
-  const tmp = join(dirname(path), `.${basename(path)}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`);
-  const fd = openSync(tmp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 384);
-  try {
-    const stat = fstatSync(fd);
-    if (!stat.isFile() || stat.nlink !== 1) throw new Error("link-out must be a regular file with no hard links");
-    fchmodSync(fd, 384);
-    writeFileSync(fd, trailingNewline ? `${contents}
-` : contents);
-  } catch (error) {
-    closeSync(fd);
-    unlinkSync(tmp);
-    throw error;
-  }
-  closeSync(fd);
-  try {
-    renameSync(tmp, path);
-  } catch (error) {
-    try {
-      unlinkSync(tmp);
-    } catch {
-    }
-    throw error;
-  }
-}
-export function applyLinkOut(body, { linkOut = null, isError = false } = {}) {
-  if (!linkOut || isError || !body?.link) return { body, wrote: false };
-  writeLinkFile(linkOut, body.link);
-  return { body: { ...body, link: `(written to ${linkOut})` }, wrote: true };
-}
+export { writeLinkFile };
 export function applyTextOut(body, { out = null, isError = false, field = "plaintext" } = {}) {
   if (!out || isError || body?.[field] == null) return { body, wrote: false };
   writeLinkFile(out, body[field], { trailingNewline: false });
@@ -185,7 +142,7 @@ export function toolCall({ command, opts }) {
   if (command === "read") {
     const args = { link: opts["link-file"] ? readFileSync(opts["link-file"], "utf8").trim() : opts._[0] };
     if (opts["claim-rent"]) args.claim_rent = true;
-    if (opts["max-fee"] !== void 0) args.maxFee = String(opts["max-fee"]);
+    if (opts["max-fee"] !== void 0) args.max_fee_lamports = String(opts["max-fee"]);
     return ["memodue_read_note", args];
   }
   if (command === "claim-rent") return ["memodue_claim_rent", { ...opts.computation ? { computation: String(opts.computation) } : {} }];
@@ -203,6 +160,7 @@ export function toolCall({ command, opts }) {
     if (opts.reader) args.reader = opts.reader;
     if (opts["allow-early-close"]) args.allow_early_close = true;
     if (opts["max-fee"] !== void 0) args.max_fee_lamports = String(opts["max-fee"]);
+    if (opts["link-out"]) args.link_out = String(opts["link-out"]);
     return ["memodue_create_gated_note", args];
   }
   throw new Error(`unknown command: ${command}
@@ -220,6 +178,10 @@ async function main() {
       process.exit(0);
     }
     throw e;
+  }
+  if (name === "memodue_create_gated_note" && !args.link_out) {
+    throw flagError(`create needs --link-out <file>: the secret note link is written there (mode 0600) and is never printed. Nothing was signed or paid.
+${CLI_USAGE.create}`);
   }
   const ctx = await serverContext();
   if (parsed.command === "claim-rent" && parsed.opts["fee-payer"]) {
@@ -243,9 +205,6 @@ async function main() {
   } };
   const result = await callTool(name, args, ctx);
   let body = JSON.parse(result.content[0].text);
-  if (name === "memodue_create_gated_note") {
-    body = applyLinkOut(body, { linkOut: parsed.opts["link-out"], isError: Boolean(result.isError) }).body;
-  }
   if (name === "memodue_read_note") {
     body = applyTextOut(body, { out: parsed.opts.out, isError: Boolean(result.isError) }).body;
   }
