@@ -1,0 +1,43 @@
+{
+  "name": "@memodue/agent-tools",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MemoDue agent tools (Node SDK, CLI, local MCP server), Solana devnet only",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "main": "agent/sdk.mjs",
+  "exports": {
+    ".": "./agent/sdk.mjs"
+  },
+  "bin": {
+    "memodue": "agent/cli.mjs",
+    "memodue-mcp": "agent/mcp.mjs"
+  },
+  "files": [
+    "agent/**/*.mjs",
+    "web/**",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/memodue/agent-tools.git"
+  },
+  "homepage": "https://devnet.memodue.com/agent.html",
+  "bugs": {
+    "url": "https://github.com/memodue/agent-tools/issues"
+  },
+  "dependencies": {
+    "@solana/web3.js": "1.99.0",
+    "tlock-js": "0.9.0"
+  },
+  "overrides": {
+    "jayson": "5.0.0"
+  }
+}

@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "list_id": "OFAC_SDN",
+  "name": "OFAC SDN",
+  "chain": "solana",
+  "id_type": "Digital Currency Address - SOL",
+  "source": "U.S. Treasury OFAC Specially Designated Nationals list (official sdn.xml)",
+  "source_url": "https://www.treasury.gov/ofac/downloads/sdn.xml",
+  "source_sha256": "680918f606621a6e78fef3ba014a1c8c01e4b96df265d162de5792b1d26ed228",
+  "publish_date": "2026-11-04",
+  "sdn_record_count": 19499,
+  "version": "2026-11-04.680918f6",
+  "fetched_at": "2026-11-05T00:57:00.251Z",
+  "cross_check": {
+    "source": "https://www.treasury.gov/ofac/downloads/sdn.csv + https://www.treasury.gov/ofac/downloads/sdn_comments.csv",
+    "sol_addresses": 4,
+    "agrees": true
+  },
+  "count": 4,
+  "rejected": [],
+  "addresses": [
+    {
+      "address": "42RLPACwZPx3vYYmxSueqsogfynBDqXK298EDsNoyoHi",
+      "uid": 194579,
+      "sdnUid": 56360,
+      "name": "Rolan SOKOLOVSKI",
+      "programs": [
+        "ILLICIT-DRUGS-EO14059"
+      ]
+    },
+    {
+      "address": "6wjqWWra8ombzaw6VHrG5xpQ972jCYF6bbHiFCbWmr4U",
+      "uid": 200100,
+      "sdnUid": 58287,
+      "name": "SHPS SHELBIT",
+      "programs": [
+        "SDGT"
+      ]
+    },
+    {
+      "address": "Fc1EwQUZyTEagaDvA1utHXCcZNyG1x2PLt2DfNu1cJdH",
+      "uid": 198893,
+      "sdnUid": 57978,
+      "name": "Dmytro RASHEVSKYI",
+      "programs": [
+        "CYBER4"
+      ]
+    },
+    {
+      "address": "FuCC7GoYwt5TsNTjWL23Xx9UKCvC18chjMEFPL3vJDCC",
+      "uid": 198904,
+      "sdnUid": 57978,
+      "name": "Dmytro RASHEVSKYI",
+      "programs": [
+        "CYBER4"
+      ]
+    }
+  ]
+}
