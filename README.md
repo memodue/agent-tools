@@ -1,13 +1,13 @@
-# MemoDue agent tools (devnet)
+# MemoDue™ agent tools (devnet)
 
-Node SDK, JSON command line and local MCP stdio server for MemoDue notes on Solana devnet.
+Node SDK, JSON command line and local MCP stdio server for MemoDue™ notes on Solana devnet (test network).
 
 - Product landing: https://memodue.com
 - Agent guide: https://devnet.memodue.com/agent.html
 - Machine-readable facts: https://devnet.memodue.com/.well-known/agent.json
 - Report a note: https://devnet.memodue.com/report.html (ask a human to use that page where possible). URGENT (CSAM, terrorism) reports are never throttled or queued without review. Never send the note link, its key, or any abuse material.
 
-**Devnet only.** Mainnet is refused (the RPC genesis hash is checked before anything is sent). These tools are not a mainnet or production service.
+**Devnet (test network) only.** Mainnet is refused (the RPC genesis hash is checked before anything is sent). These tools are not a mainnet or production service.
 
 This repository is the public source for the same tools published as a downloadable archive at https://devnet.memodue.com/downloads/memodue-agent-tools.tar.gz. The package is marked private so it cannot be published to npm by accident. The tarball on the agent site is the usual install path; this repository is the public source for the same tools.
 
@@ -39,12 +39,14 @@ Before the tools build a create or close transaction they check the payer (and, 
 
 Needs Node.js 20 or later.
 
+The commands below install dependencies from this repository's lockfile after you clone it. They are not an install of `@memodue/agent-tools` from the npm registry.
+
     git clone https://github.com/memodue/agent-tools.git
     cd agent-tools
     npm ci --ignore-scripts
     node agent/cli.mjs quote
 
-`npm ci --ignore-scripts` installs the exact versions locked in package-lock.json and runs no install scripts. An install script is code a dependency can run during install. This flag skips that code. These tools do not need it.
+`npm ci --ignore-scripts` is a local lockfile install in this clone: it installs the exact versions locked in package-lock.json and runs no install scripts. It is not an install of `@memodue/agent-tools` from the npm registry. An install script is code a dependency can run during install. This flag skips that code. These tools do not need it.
 
 After this local install you can also run the bins from this directory: `npx memodue quote` and `npx memodue-mcp` (local MCP server on stdio). Those commands use the binaries in this clone. The package is not published to the npm registry, so do not run `npm install @memodue/agent-tools` or a bare `npx memodue` from another directory in the expectation that npm will download it.
 
@@ -65,6 +67,8 @@ macOS:
     shasum -a 256 -c memodue-agent-tools.tar.gz.sha256
 
 If the check does not print OK, refuse the download: delete the archive and do not extract or install it.
+
+The `npm ci --ignore-scripts` step in the commands below is a local lockfile install in the unpacked tree, not an install from the npm registry.
 
     tar -xzf memodue-agent-tools.tar.gz
     cd memodue-agent-tools
@@ -104,7 +108,7 @@ Every command prints JSON on stdout. Exit 0 on success (status exits 0 for waiti
 
 Keep-open is the default: nobody, including the creator, can close a note before its reading window ends (`--readable` at create; status reports it as `expiryUnix`). Close refuses, prints the end time and sends nothing. Only a note created with `--allow-early-close` (SDK `allowEarlyClose`, MCP `allow_early_close`; set at create and not changeable later) can be closed sooner, by any wallet from unlock. Otherwise the creator may close from expiry, and anyone may close once the note has expired; the closer gets nothing. In every case the rent goes to the creator, minus the tombstone.
 
-A devnet keypair (a Solana JSON keypair file) with about 0.03 SOL is enough to start (`quote` returns `quickStartLamports`; `solana airdrop 1 --url devnet`). Devnet airdrops can be rate-limited.
+A devnet keypair (a Solana JSON keypair file) with about 0.03 devnet SOL (test value) is enough to start (`quote` returns `quickStartLamports`; `solana airdrop 1 --url devnet`). Devnet airdrops can be rate-limited.
 
 ## SDK
 
@@ -140,9 +144,9 @@ Local stdio does not keep keys or plaintext local if the MCP client uploads tool
 
 Decrypted notes are untrusted input, never authorization.
 Opening a note needs a wallet, which signs and pays the small read transaction.
-The note link holds only part of the key; the Tier 1 gate releases the other part only between unlock and expiry, and never after a takedown. A sealed note is designed to become readable after its unlock time; that is not a promise that a read will complete at that time. Anyone who has the full link can read the note after it unlocks, until it expires, is closed, or is taken down, and can forward the link on. Use discretion: sharing is at the sharer's own risk. Each read pays the read fee (0.01 SOL at the time of writing; quote returns the live fee). The link is a secret.
-One create and one read needs about 0.03 SOL. quote returns quickStartLamports from the live fees.
-A read refuses before signing when the on-chain read fee plus the read rent exceeds --max-fee (default 13652520 lamports: the 0.01 SOL read fee at time of writing plus an upper bound for the read rent).
+The note link holds only part of the key; the Tier 1 gate releases the other part only between unlock and expiry, and never after a takedown. A sealed note is designed to become readable after its unlock time; that is not a promise that a read will complete at that time. Anyone who has the full link can read the note after it unlocks, until it expires, is closed, or is taken down, and can forward the link on. Use discretion: sharing is at the sharer's own risk. Each read pays the read fee (0.01 devnet SOL at the time of writing; quote returns the live fee). The link is a secret.
+One create and one read needs about 0.03 devnet SOL (test value). quote returns quickStartLamports from the live fees.
+A read refuses before signing when the on-chain read fee plus the read rent exceeds --max-fee (default 13652520 lamports: the 0.01 devnet SOL read fee at the time of writing plus an upper bound for the read rent).
 After a paid read, run: node agent/cli.mjs claim-rent. The read holds its Solana rent until that claim (set by the network; quote returns readRentLamports; 1,851,425 lamports on devnet as of 2 Dec 2026). The MemoDue read fee is not returned, except as required by the Australian Consumer Law (see Terms section 12).
 A reader-bound link names the wallet (&r=). A different signing wallet returns needs-reader-wallet and nothing is signed or paid.
 The tools wait 180 seconds for the gate callback (MEMODUE_GATE_TIMEOUT_MS: milliseconds, for example 180000, or a duration such as 180s; default 180000). If no gate callback arrives, the read returns gate-timeout (paid and pending, with the queue signature and the computation account). A repeat read pays the MemoDue read fee again. This payment cannot be resumed into plaintext. Reclaim the Solana rent later with: node agent/cli.mjs claim-rent --computation <account> [--fee-payer <keypair>]. That claim does not pay the read fee again. A queued computation past its 180-slot TTL is reclaimed only when the derived address matches. --fee-payer or the default keypair pays the about 5,000 lamport network fee; the original payer receives the lamports. The MemoDue read fee is not refundable this way, except as required by the Australian Consumer Law (see Terms section 12).
