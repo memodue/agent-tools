@@ -14,6 +14,7 @@ import { parseNoteUrl } from "../web/link.js";
 import { assertKeepOpenAllowsClose, closeSplit } from "../web/close-rule.js";
 import { handoffMessage, noteStatusUrl } from "../web/reader-core.js";
 import { openHybridNote, sealNote } from "../web/tlock.js";
+import { format2InnerLen, MAX_FORMAT2_TEXT_BYTES, SEALED_FORMAT_2, SEALED_FORMAT_LEGACY } from "../web/sealed-format.js";
 import { assertReadFeeWithinCap, chainRentLamports, DEFAULT_MAX_READ_LAMPORTS, READ_RENT_ACCOUNT_LEN, RENT_ESTIMATE_LAMPORTS, TIER1_GATE_FEE_NOTE, WALLET_RENT_EXEMPT_LAMPORTS } from "../web/read-rent.js";
 import { DEFAULT_GATE_CALLBACK_TIMEOUT_MS, gateCallbackWaitMs } from "../web/gate-clients.js";
 import { decodeComputationAccount, derivedComputationAddress, readRecoveryPlan, reclaimExpiredComputationFeeIx } from "../web/read-recover.js";
@@ -52,10 +53,11 @@ export const MIN_AGENT_UNLOCK_SECS = 60;
 export const SHORT_NOTE_PLAINTEXT = "meet at 10:00";
 export const SHORT_NOTE_PLAINTEXT_BYTES = new TextEncoder().encode(SHORT_NOTE_PLAINTEXT).length;
 export const SHORT_NOTE_ACCOUNT_LEN = 481;
-export function noteAccountLen(plaintextBytes) {
+export function noteAccountLen(plaintextBytes, { sealFormat = SEALED_FORMAT_LEGACY } = {}) {
   const n = Number(plaintextBytes);
   if (!Number.isSafeInteger(n) || n < 1) throw new Error("plaintext byte length must be a positive integer");
-  return SHORT_NOTE_ACCOUNT_LEN + (n - SHORT_NOTE_PLAINTEXT_BYTES);
+  const inner = sealFormat === SEALED_FORMAT_2 ? format2InnerLen(n) : n;
+  return SHORT_NOTE_ACCOUNT_LEN + (inner - SHORT_NOTE_PLAINTEXT_BYTES);
 }
 export function rentPerByteLamports(rent) {
   const shortNote = rent?.shortNoteRentLamports;
@@ -64,10 +66,10 @@ export function rentPerByteLamports(rent) {
   if (Number.isSafeInteger(rent.rentPerByteLamports) && rent.rentPerByteLamports >= 0) return rent.rentPerByteLamports;
   return Math.floor((shortNote - tomb) / SHORT_NOTE_ACCOUNT_LEN);
 }
-export function noteRentLamports(plaintextBytes, rent) {
+export function noteRentLamports(plaintextBytes, rent, opts = {}) {
   const per = rentPerByteLamports(rent);
   if (per == null || !Number.isSafeInteger(rent.tombstoneLamports)) return null;
-  return rent.tombstoneLamports + per * noteAccountLen(plaintextBytes);
+  return rent.tombstoneLamports + per * noteAccountLen(plaintextBytes, opts);
 }
 export const SHORT_NOTE_RENT_LAMPORTS_AT_WRITING = 3204e3;
 export const CREATE_TX_LAMPORTS_AT_WRITING = 1e4;
@@ -292,7 +294,7 @@ async function readsUnavailableWarning(deps = {}) {
   if (typeof deps.onGateWarning === "function") deps.onGateWarning(READS_UNAVAILABLE_WARNING);
   return READS_UNAVAILABLE_WARNING;
 }
-export async function quote({ tier = DEFAULT_TIER, klass = "agent", connection = null, rpcUrl = null, programId = null, deps = {}, text = null } = {}) {
+export async function quote({ tier = DEFAULT_TIER, klass = "agent", connection = null, rpcUrl = null, programId = null, deps = {}, text = null, sealFormat = SEALED_FORMAT_LEGACY } = {}) {
   checkTier(tier);
   const k = klass === "human" ? CLASS_HUMAN : CLASS_AGENT;
   const pid = agentProgramId(programId ?? void 0, rpcUrl ? { rpcUrl } : void 0);
@@ -305,20 +307,23 @@ export async function quote({ tier = DEFAULT_TIER, klass = "agent", connection =
   const priced = { tier, gate: TIER_NAME, class: CLASS_NAMES[k], feeLamports: price.lamports, feeSol: price.lamports == null ? null : price.lamports / 1e9, draftPrice: price.draft, rentReturnedOnClose: true, rentOnClose: `the note's Solana rent goes back to the creator's wallet on close, less the permanent tombstone (${rent.tombstoneLamports.toLocaleString("en-US")} lamports, ${tombText}; set by the network's rent rate; never refunded)`, rentSource: rent.source, rentNote: RENT_SOURCE_TEXT[rent.source], tombstoneLamports: rent.tombstoneLamports, shortNoteRentLamports: rent.shortNoteRentLamports, rules: agentRuleText(feeTable, rent), caps: capsOf(feeTable), readCostLamports: TIER1_READ_COST_LAMPORTS, readPaidBy: "the reader's wallet (each read is a Solana transaction)", readFeeLamports: feeTable ? feeTable.readFee : null, readRentLamports: rent.readRentLamports, maxReadFeeLamports: DEFAULT_MAX_READ_LAMPORTS, quickStartLamports: quickStartLamports(price.lamports, feeTable ? feeTable.readFee : null, rent), createTxLamports: CREATE_TX_LAMPORTS_AT_WRITING, shortNoteAccountLen: SHORT_NOTE_ACCOUNT_LEN, shortNotePlaintextBytes: SHORT_NOTE_PLAINTEXT_BYTES, rentPerByteLamports: rentPerByteLamports(rent), programId: pid };
   if (typeof text === "string" && text.length) {
     const textBytes = new TextEncoder().encode(text).length;
-    const textNoteAccountLen = noteAccountLen(textBytes);
+    const textNoteAccountLen = noteAccountLen(textBytes, { sealFormat });
     let textNoteRentLamports = rent.source === "chain" ? await chainRentLamports(conn, textNoteAccountLen) : null;
-    if (textNoteRentLamports == null) textNoteRentLamports = noteRentLamports(textBytes, rent);
+    if (textNoteRentLamports == null) textNoteRentLamports = noteRentLamports(textBytes, rent, { sealFormat });
     Object.assign(priced, { textBytes, textNoteAccountLen, textNoteRentLamports });
   }
   return warning ? { ...priced, warning } : priced;
 }
-export async function createAgentNote({ text, tier = DEFAULT_TIER, unlockIn = null, unlockAt = null, readable = "24h", reader = null, allowEarlyClose = false, payer, gateConfig, klass = "agent", writer = "program", pageHref = gateConfig?.pageHref ?? DEFAULT_PAGE, connection = null, rpcUrl = null, deps = {}, maxFeeLamports = null, programId = null }) {
+export async function createAgentNote({ text, tier = DEFAULT_TIER, unlockIn = null, unlockAt = null, readable = "24h", reader = null, allowEarlyClose = false, payer, gateConfig, sealFormat = SEALED_FORMAT_LEGACY, publishWordingHash = false, klass = "agent", writer = "program", pageHref = gateConfig?.pageHref ?? DEFAULT_PAGE, connection = null, rpcUrl = null, deps = {}, maxFeeLamports = null, programId = null }) {
   checkTier(tier);
   const pid = agentProgramId(programId ?? void 0, rpcUrl ? { rpcUrl } : void 0);
   checkAgentPage(pageHref);
   agentWriter(writer, gateConfig);
   if (typeof text !== "string" || !text.length) throw new Error("text is required");
   if (new TextEncoder().encode(text).length > 4096) throw new Error("text is longer than 4096 bytes");
+  if (sealFormat !== SEALED_FORMAT_LEGACY && sealFormat !== SEALED_FORMAT_2) throw new Error("sealFormat must be 1 or 2");
+  const format2 = sealFormat === SEALED_FORMAT_2 || publishWordingHash === true;
+  if (format2 && new TextEncoder().encode(text).length > MAX_FORMAT2_TEXT_BYTES) throw new Error(`a sealed format 2 note holds at most ${MAX_FORMAT2_TEXT_BYTES} UTF-8 bytes`);
   if (!gateEnabled(gateConfig)) throw notConfigured(tier);
   const readableSecs = parseDuration(readable);
   const durationSecs = unlockAt == null ? parseDuration(unlockIn ?? "5m") : null;
@@ -354,9 +359,9 @@ export async function createAgentNote({ text, tier = DEFAULT_TIER, unlockIn = nu
     standinSeed = made.seed.toString("hex");
   }
   const wrapK2 = deps.wrapK2 ?? (await import("../web/gate-clients.js")).wrapK2;
-  const result = await createGatedNote({ web3, connection: conn, payer, gateConfig, klass: classId, text, requestedUnix, readableSecs, reader, allowEarlyClose, nowUnix, feeTable, pageHref, sealNote: deps.sealNote ?? sealNote, wrapK2, writeGatedAccount: write, ...note ? { note } : {}, maxFeeLamports: maxFee, ...pid !== PROGRAM_ID ? { programId: pid } : {}, onSent: deps.onSent ?? null, onWait: deps.onConfirmWait ?? deps.onWait ?? null });
+  const result = await createGatedNote({ web3, connection: conn, payer, gateConfig, klass: classId, text, requestedUnix, readableSecs, reader, allowEarlyClose, nowUnix, feeTable, pageHref, sealNote: deps.sealNote ?? sealNote, wrapK2, writeGatedAccount: write, ...note ? { note } : {}, maxFeeLamports: maxFee, ...pid !== PROGRAM_ID ? { programId: pid } : {}, onSent: deps.onSent ?? null, onWait: deps.onConfirmWait ?? deps.onWait ?? null, ...format2 ? { sealFormat: SEALED_FORMAT_2, publishWordingHash: publishWordingHash === true } : {} });
   const statusUrl = noteStatusUrl(result.link);
-  return { account: result.account, link: result.link, statusUrl, handoff: { message: handoffMessage({ account: result.account, statusUrl, unlockUnix: result.revealUnix, expiryUnix: result.expiryUnix }), note: "The creator may share the read link on any channel they choose, including a Slack channel. Anyone who has the full link can read the note after it unlocks, until it expires, is closed, or is taken down, and can forward the link on. Use discretion: sharing is at the sharer's own risk. The link holds part of the key. The status URL and this message hold no key." }, tier, gate: TIER_NAME, class: klass === "human" ? "HUMAN" : "AGENT", unlockUnix: result.revealUnix, expiryUnix: result.expiryUnix, clampedToCap: result.clamped, liftedForClock, round: result.round, signatures: result.signatures, standin: standinSeed ? { kind: "tier1", seed: standinSeed } : result.standin ?? null, maxFeeLamports: maxFee == null ? null : String(maxFee), programId: result.programId ?? pid, ...warning ? { warning } : {} };
+  return { account: result.account, link: result.link, statusUrl, handoff: { message: handoffMessage({ account: result.account, statusUrl, unlockUnix: result.revealUnix, expiryUnix: result.expiryUnix }), note: "The creator may share the read link on any channel they choose, including a Slack channel. Anyone who has the full link can read the note after it unlocks, until it expires, is closed, or is taken down, and can forward the link on. Use discretion: sharing is at the sharer's own risk. The link holds part of the key. The status URL and this message hold no key." }, tier, gate: TIER_NAME, class: klass === "human" ? "HUMAN" : "AGENT", unlockUnix: result.revealUnix, expiryUnix: result.expiryUnix, clampedToCap: result.clamped, liftedForClock, round: result.round, signatures: result.signatures, standin: standinSeed ? { kind: "tier1", seed: standinSeed } : result.standin ?? null, maxFeeLamports: maxFee == null ? null : String(maxFee), programId: result.programId ?? pid, ...format2 ? { sealFormat: SEALED_FORMAT_2 } : {}, ...result.wordingHash ? { wordingHash: result.wordingHash } : {}, ...warning ? { warning } : {} };
 }
 export function maxFeeOf(requested, currentFee) {
   if (requested == null || requested === "") return currentFee ?? null;
@@ -514,9 +519,16 @@ async function readNoteResult({ link, gateConfig, readerKeypair = null, payer = 
     return { ok: false, phase: "unfinished", reason: "partly written note; it can never be read" };
   }
   if (sealed.complete === false) return { ok: false, phase: "unfinished", reason: "partly written note; it can never be read" };
-  const opened = await openHybridNote({ ciphertext: sealed.ciphertext, iv: sealed.iv, rawKey: key, revealUnix: sealed.revealUnix, nowUnix });
+  let opened;
+  try {
+    opened = await openHybridNote({ ciphertext: sealed.ciphertext, iv: sealed.iv, rawKey: key, revealUnix: sealed.revealUnix, nowUnix, note: parsed.account });
+  } catch (error) {
+    if (error?.code === "SEALED_FORMAT_INVALID") return { ok: false, phase: "unreadable", error: "sealed-format-invalid", reason: `${error.message}.`, gate: gateInfo };
+    if (error?.code === "SEALED_BINDING_MISMATCH") return { ok: false, phase: "unreadable", error: "key-binding-mismatch", reason: `${error.message}. The key in this link does not match the note; no text was released.`, gate: gateInfo };
+    throw error;
+  }
   if (opened.status !== "revealed") return { ok: false, phase: "waiting", phaseDeprecated: "before-unlock", reason: "the drand round is not published yet", unlockUnix: opened.openAt ?? sealed.revealUnix };
-  return { ok: true, account: parsed.account, plaintext: opened.plaintext, gate: gateInfo, programId: raw.owner, legacy: Boolean(raw.legacy), class: CLASS_NAMES[sealed.gate.class], expiryUnix: sealed.gate.expiryUnix || null };
+  return { ok: true, account: parsed.account, plaintext: opened.plaintext, ...opened.sealed ? { sealed: opened.sealed } : {}, gate: gateInfo, programId: raw.owner, legacy: Boolean(raw.legacy), class: CLASS_NAMES[sealed.gate.class], expiryUnix: sealed.gate.expiryUnix || null };
 }
 export async function closeNote({ account, payer, connection = null, rpcUrl = null, nowUnix = Math.floor(Date.now() / 1e3), deps = {} }) {
   if (!account) throw new Error("account is required");
