@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import * as web3 from "@solana/web3.js";
 import { confirmSignature, creatorCloseSealedAccount, fetchSealedAccount, isAccountNotFound, keeperCloseSealedAccount, writeGatedAccount } from "../web/chain.js";
-import { alignToQuicknetGrid, decodeAccount, decodeOwnedNote, tombstoneAddress } from "../web/codec.js";
+import { alignToQuicknetGrid, decodeAccount, decodeOwnedNote, INCOMPLETE_REFUND_DELAY, tombstoneAddress } from "../web/codec.js";
 import { decodeLegacyGateNote, decodeLegacyNote } from "../web/legacy-notes.js";
 import { createProgramId, LEGACY_PROGRAM_IDS, PROGRAM_ID } from "../web/program-id.js";
 import { AGENT_ORIGIN, AGENT_PAGE, FALLBACK_PAGE, isLocalHost, pageOverrideWarning } from "../web/site-config.js";
@@ -378,28 +378,75 @@ function noteSummary(raw) {
     return null;
   }
   const g = gateNote.gate;
-  return { tier: TIER_NAME, legacy: Boolean(raw.legacy), class: CLASS_NAMES[g.class], complete: gateNote.complete, unlockUnix: gateNote.revealUnix, expiryUnix: g.expiryUnix || null, takedown: ["none", "pending", "final"][g.takedown], readerBound: g.readerBound, createdUnix: g.createdUnix };
+  return { tier: TIER_NAME, legacy: Boolean(raw.legacy), class: CLASS_NAMES[g.class], complete: gateNote.complete, unlockUnix: gateNote.revealUnix, expiryUnix: g.expiryUnix || null, takedown: ["none", "pending", "final"][g.takedown], readerBound: g.readerBound, createdUnix: g.createdUnix, allowEarlyClose: raw.legacy ? null : Boolean(g.allowEarlyClose) };
 }
 function readEnabled(raw, gateConfig) {
   return raw.legacy ? Boolean(gateFor(raw, gateConfig) && gateConfig?.flags?.tier1) : gateEnabled(gateConfig);
 }
-export async function noteStatus({ account, gateConfig, connection = null, rpcUrl = null, nowUnix = Math.floor(Date.now() / 1e3) }) {
+export const PHASES = Object.freeze(["waiting", "readable", "expired", "closed", "missing", "taken-down", "suspended", "unfinished", "unsupported", "unreadable", "no-key", "gate-off", "needs-wallet", "needs-sol", "needs-reader-wallet", "gate-refused", "gate-timeout"]);
+export const DEPRECATED_PHASES = Object.freeze({ "before-unlock": Object.freeze(["waiting"]), "closed-or-missing": Object.freeze(["closed", "missing"]) });
+const isoUtc = (unix) => Number.isFinite(unix) && unix > 0 ? new Date(unix * 1e3).toISOString().replace(/\.\d+Z$/, "Z") : null;
+async function absentNotePhase(conn, account, programId) {
+  const tomb = tombstoneAddress(web3, new web3.PublicKey(account), new web3.PublicKey(programId ?? PROGRAM_ID));
+  const info = await conn.getAccountInfo(tomb, "confirmed");
+  return info ? { phase: "closed", phaseDeprecated: "closed-or-missing", reason: "this note was closed (its tombstone exists); it can no longer be read" } : { phase: "missing", phaseDeprecated: "closed-or-missing", reason: "no note at this address and no sign of one ever closed here (never created)" };
+}
+const CLOSE_RULE_DEFAULT = "Nobody, including the creator, can close this note before its reading window ends (its expiry). After that, anyone can close it. When it is closed, the rent, minus the tombstone, goes back to the creator.";
+const CLOSE_RULE_EARLY = "Anyone can close this note from its unlock time. When it is closed, the rent, minus the tombstone, goes back to the creator.";
+const CLOSE_RULE_FINAL = "This note has a final takedown, so anyone can close it now. When it is closed, the rent, minus the tombstone, goes back to the creator.";
+const CLOSE_RULE_UNFINISHED = "This unfinished note can be closed by the creator at any time, and by anyone from 24 hours after its unlock time. When it is closed, the rent, minus the tombstone, goes back to the creator.";
+const CLOSE_RULE_LEGACY = "A note on a previous program is read only in these tools and cannot be closed here.";
+export function statusTimeline(summary, nowUnix) {
+  const { unlockUnix, expiryUnix, createdUnix, allowEarlyClose, legacy, complete, takedown } = summary;
+  const finalTakedown = takedown === "final";
+  const unfinished = complete === false;
+  let closableFromUnix = null;
+  let closeRule = CLOSE_RULE_LEGACY;
+  if (!legacy) {
+    if (finalTakedown) {
+      closableFromUnix = null;
+      closeRule = CLOSE_RULE_FINAL;
+    } else if (unfinished) {
+      closableFromUnix = unlockUnix + INCOMPLETE_REFUND_DELAY;
+      closeRule = CLOSE_RULE_UNFINISHED;
+    } else if (allowEarlyClose) {
+      closableFromUnix = unlockUnix;
+      closeRule = CLOSE_RULE_EARLY;
+    } else {
+      closableFromUnix = expiryUnix || unlockUnix;
+      closeRule = CLOSE_RULE_DEFAULT;
+    }
+  }
+  return { createdAt: isoUtc(createdUnix), unlockAt: isoUtc(unlockUnix), expiryAt: isoUtc(expiryUnix), readWindowSecs: expiryUnix ? expiryUnix - unlockUnix : null, secondsToUnlock: unlockUnix > nowUnix ? unlockUnix - nowUnix : null, secondsToExpiry: expiryUnix && expiryUnix > nowUnix ? expiryUnix - nowUnix : null, closableFromUnix, closableFrom: isoUtc(closableFromUnix), closableNow: legacy ? false : finalTakedown || closableFromUnix != null && nowUnix >= closableFromUnix, closeRule, serverNowUnix: nowUnix, serverNow: isoUtc(nowUnix) };
+}
+export async function noteStatus({ account, gateConfig, connection = null, rpcUrl = null, programId = null, nowUnix = Math.floor(Date.now() / 1e3) }) {
   const conn = connection ?? (await connectAgentRpc({ rpcUrl, web3 })).connection;
   let raw;
   try {
     raw = await fetchNoteAccount({ web3, connection: conn, account, testGate: gateConfig?.testGate ?? null });
   } catch (error) {
-    if (isAccountNotFound(error)) return { account, exists: false, phase: "closed-or-missing" };
+    if (isAccountNotFound(error)) {
+      const { phase, phaseDeprecated, reason } = await absentNotePhase(conn, account, programId);
+      return { account, exists: false, phase, phaseDeprecated, text: reason, serverNowUnix: nowUnix, serverNow: isoUtc(nowUnix) };
+    }
     throw error;
   }
   const program = { programId: raw.owner };
   const summary = noteSummary(raw);
-  if (!summary) return { account, exists: true, ...program, phase: "unsupported", text: UNSUPPORTED_NOTE_TEXT };
+  if (!summary) return { account, exists: true, ...program, phase: "unsupported", text: UNSUPPORTED_NOTE_TEXT, serverNowUnix: nowUnix, serverNow: isoUtc(nowUnix) };
   const retired = await fetchRetired({ web3, connection: conn, testGate: gateConfig?.testGate ?? null, standIn: raw.standIn === "tier1", programId: raw.owner, legacy: Boolean(raw.legacy) });
   const state = gatedReaderState({ raw, retired, nowUnix, enabled: readEnabled(raw, gateConfig), hasK1: true, hasWrapped: true, formatTime: (u) => new Date(u * 1e3).toISOString() });
-  return { account, exists: true, ...program, ...summary, phase: state.phase === "ask-gate" ? "readable" : state.phase, text: state.text, demoStandin: raw.demo };
+  return { account, exists: true, ...program, ...summary, phase: state.phase === "ask-gate" ? "readable" : state.phase, text: state.text, demoStandin: raw.demo, ...statusTimeline(summary, nowUnix) };
 }
-export async function readNote({ link, gateConfig, readerKeypair = null, payer = null, connection = null, rpcUrl = null, nowUnix = Math.floor(Date.now() / 1e3), claimRent = false, maxFee = null, deps = {} }) {
+export async function readNote(options) {
+  return refusalShape(await readNoteResult(options));
+}
+export function refusalShape(result) {
+  if (!result || result.ok !== false) return result;
+  const { ok, error, message, phase, reason, ...rest } = result;
+  return { ok: false, error: error ?? phase ?? "refused", message: message ?? reason, ...phase ? { phase } : {}, reason: reason ?? message, ...rest };
+}
+async function readNoteResult({ link, gateConfig, readerKeypair = null, payer = null, connection = null, rpcUrl = null, programId = null, nowUnix = Math.floor(Date.now() / 1e3), claimRent = false, maxFee = null, deps = {} }) {
   const parsed = parseNoteUrl(link);
   if (!parsed.account) throw new Error("link has no account");
   const conn = connection ?? (await connectAgentRpc({ rpcUrl, web3 })).connection;
@@ -407,7 +454,10 @@ export async function readNote({ link, gateConfig, readerKeypair = null, payer =
   try {
     raw = await fetchNoteAccount({ web3, connection: conn, account: parsed.account, testGate: gateConfig?.testGate ?? null });
   } catch (error) {
-    if (isAccountNotFound(error)) return { ok: false, phase: "closed-or-missing", reason: "account not found (closed or never created)" };
+    if (isAccountNotFound(error)) {
+      const { phase, phaseDeprecated, reason } = await absentNotePhase(conn, parsed.account, programId);
+      return { ok: false, phase, phaseDeprecated, reason };
+    }
     throw error;
   }
   const retired = await fetchRetired({ web3, connection: conn, testGate: gateConfig?.testGate ?? null, standIn: raw.standIn === "tier1", programId: raw.owner, legacy: Boolean(raw.legacy) });
@@ -465,7 +515,7 @@ export async function readNote({ link, gateConfig, readerKeypair = null, payer =
   }
   if (sealed.complete === false) return { ok: false, phase: "unfinished", reason: "partly written note; it can never be read" };
   const opened = await openHybridNote({ ciphertext: sealed.ciphertext, iv: sealed.iv, rawKey: key, revealUnix: sealed.revealUnix, nowUnix });
-  if (opened.status !== "revealed") return { ok: false, phase: "before-unlock", reason: "the drand round is not published yet", unlockUnix: opened.openAt ?? sealed.revealUnix };
+  if (opened.status !== "revealed") return { ok: false, phase: "waiting", phaseDeprecated: "before-unlock", reason: "the drand round is not published yet", unlockUnix: opened.openAt ?? sealed.revealUnix };
   return { ok: true, account: parsed.account, plaintext: opened.plaintext, gate: gateInfo, programId: raw.owner, legacy: Boolean(raw.legacy), class: CLASS_NAMES[sealed.gate.class], expiryUnix: sealed.gate.expiryUnix || null };
 }
 export async function closeNote({ account, payer, connection = null, rpcUrl = null, nowUnix = Math.floor(Date.now() / 1e3), deps = {} }) {
