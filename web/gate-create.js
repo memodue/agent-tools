@@ -1,4 +1,4 @@
-import { TIER1_GATE_FEE_NOTE } from "./read-rent.js";
+import { NETWORK_AND_GATE_FEE_UPPER_LAMPORTS, TIER1_GATE_FEE_NOTE } from "./read-rent.js";
 import { CLASS_HUMAN, combineKeys, decodeFeeTable, decodeGateState, EXPIRY_INVALID, EXPIRY_TOO_FAR, feeTableAddress, newExpiryError, spanText, tier1Caps, UNLOCK_TOO_FAR, UNLOCK_TOO_SOON } from "./gate-core.js";
 import { alignToQuicknetGrid, decodeBase58Pubkey, decodeFeeConfig, feeConfigAddress, QUICKNET_PERIOD } from "./codec.js";
 import { PROGRAM_ID } from "./program-id.js";
@@ -93,7 +93,7 @@ function readFeeRuleText(feeTable) {
 }
 export function tierRuleText(feeTable = null) {
   const { maxUnlockSecs, maxGraceSecs, minLockSecs, minGraceSecs } = tierCaps(feeTable);
-  return `Unlock within ${spanText(maxUnlockSecs)} of creating (at least ${spanText(minLockSecs)} after creating). Readable for at least ${spanText(minGraceSecs)} and at most ${spanText(maxGraceSecs)} after unlock, then the gate stops releasing the key. A takedown stops it at once. Unlock and expiry follow the Solana chain clock, not your device. Each reader connects a Solana wallet (Phantom) and pays ${readFeeRuleText(feeTable)} plus about 0.00002 devnet SOL in network and gate fees per read, plus a small Solana rent amount set by the network, which comes back when the reader claims it. ${TIER1_GATE_FEE_NOTE}`;
+  return `Unlock within ${spanText(maxUnlockSecs)} of creating (at least ${spanText(minLockSecs)} after creating). Readable for at least ${spanText(minGraceSecs)} and at most ${spanText(maxGraceSecs)} after unlock, then the gate stops releasing the key. A takedown stops it at once. Unlock and expiry follow the Solana chain clock, not your device. Each reader connects a Solana browser wallet, such as Phantom, and pays ${readFeeRuleText(feeTable)} plus up to about ${lamportsText(NETWORK_AND_GATE_FEE_UPPER_LAMPORTS)} in network and gate fees per read, plus a small Solana rent amount set by the network, which comes back when the reader claims it. ${TIER1_GATE_FEE_NOTE}`;
 }
 const randomKey = () => crypto.getRandomValues(new Uint8Array(32));
 export async function createGatedNote({ web3, connection, payer, gateConfig, klass = CLASS_HUMAN, text, requestedUnix, readableSecs, reader = null, allowEarlyClose = false, nowUnix = Math.floor(Date.now() / 1e3), feeTable = null, pageHref, sealNote, wrapK2, writeGatedAccount, onStep = () => {

@@ -88,6 +88,7 @@ export function pendingTotalText(claims) {
 }
 export const RENT_EXPLAINER = "Solana requires this rent for any new account, here the gate's computation account for your read. It is not a MemoDue fee. You can claim the rent back once that account is closed. The read fee and network fees are not returned.";
 export const TIER1_GATE_FEE_NOTE = "Fees charged by the Tier 1 gate network are set by that third-party network, are not controlled, received or set by MemoDue, may change without notice, and are separate from MemoDue's own create and read fees.";
+export const NETWORK_AND_GATE_FEE_UPPER_LAMPORTS = 1e5;
 export function assertReadFeeWithinCap(readFeeLamports, rentLamports, maxFee) {
   let cap;
   if (maxFee == null || maxFee === "") cap = BigInt(DEFAULT_MAX_READ_LAMPORTS);

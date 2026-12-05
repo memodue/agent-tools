@@ -78,7 +78,7 @@ The `npm ci --ignore-scripts` step in the commands below is a local lockfile ins
 
 The node --input-type=module -e line compares each unpacked file with the SHA-256 hashes in MANIFEST.json (also published at https://devnet.memodue.com/downloads/memodue-agent-tools.MANIFEST.json); run it before npm ci, as in the steps above.
 
-Fees charged by the Tier 1 gate network are set by that third-party network, are not controlled, received or set by MemoDue, may change without notice, and are separate from MemoDue's own create and read fees. Quote reports that network and gate fee as an estimate (readCostLamports) beside MemoDue's own fees.
+Fees charged by the Tier 1 gate network are set by that third-party network, are not controlled, received or set by MemoDue, may change without notice, and are separate from MemoDue's own create and read fees. Quote reports that network and gate fee as an upper-bound estimate (readCostLamports, currently 100,000 lamports, up to about 0.0001 devnet SOL) beside MemoDue's own fees.
 
 ## What is inside
 
