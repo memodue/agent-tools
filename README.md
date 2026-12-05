@@ -25,7 +25,7 @@ GATE_FORCE_DOWN: accepted values are empty or unset, or a comma-separated list o
 
 | field and value | meaning |
 | --- | --- |
-| phase: waiting, expired, closed-or-missing | before unlock, after expiry, or no such note; nothing paid |
+| phase: waiting, readable (status only), expired, closed, missing | before unlock, readable now, after expiry, closed, or no such note; nothing paid |
 | phase: needs-wallet, needs-sol, needs-reader-wallet | wallet missing, short of funds, or not the reader the note is bound to; nothing paid |
 | phase: gate-refused, with gateError (Locked, TakenDown, BindingMismatch, ReaderSanctioned) | the gate refused the read |
 | phase: gate-timeout (also error: gate-timeout) | the read was PAID and is pending: claim-rent later, a repeat read pays again |
@@ -92,7 +92,7 @@ Fees charged by the Tier 1 gate network are set by that third-party network, are
 
 ## CLI
 
-Every command prints JSON on stdout. Exit 0 on success (status exits 0 for waiting, expired, or closed-or-missing), 1 on a refusal, 2 on an unexpected error. `claim-rent` and `close` can take about 80 seconds; the CLI prints progress on stderr while it prepares and confirms.
+Every command prints JSON on stdout. Exit 0 on success (status exits 0 for waiting, expired, closed, or missing), 1 on a refusal, 2 on an unexpected error. `claim-rent` and `close` can take about 80 seconds; the CLI prints progress on stderr while it prepares and confirms.
 
 `--link-out` is required on create: the secret link is written to that mode 0600 file and is never printed, including when the create is sent but not confirmed. The file is written when the create transaction is sent. The file must not already exist, must not be a symlink, and its folder must exist. A create refused before it is sent (including a missing, existing or bad `--link-out`) signs nothing, pays nothing and leaves the path untouched.
 
