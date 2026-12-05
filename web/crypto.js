@@ -1,4 +1,4 @@
-import { IV_LEN, MAX_PLAINTEXT_BYTES } from "./codec.js";
+import { IV_LEN, MAX_PLAINTEXT_BYTES, MAX_SEALED_INNER_BYTES } from "./codec.js";
 export const KEY_LEN = 32;
 export function bytesToB64url(bytes) {
   let binary = "";
@@ -33,11 +33,12 @@ async function importKey(rawKey, usages) {
   return crypto.subtle.importKey("raw", rawKey, { name: "AES-GCM" }, false, usages);
 }
 export async function encryptNote(plaintext, rawKey, iv = randomIv()) {
-  if (typeof plaintext !== "string" || plaintext.length === 0) {
+  const isBytes = plaintext instanceof Uint8Array;
+  if (!isBytes && typeof plaintext !== "string" || plaintext.length === 0) {
     throw new Error("note is empty");
   }
-  const encoded = new TextEncoder().encode(plaintext);
-  if (encoded.length > MAX_PLAINTEXT_BYTES) {
+  const encoded = isBytes ? plaintext : new TextEncoder().encode(plaintext);
+  if (encoded.length > (isBytes ? MAX_SEALED_INNER_BYTES : MAX_PLAINTEXT_BYTES)) {
     throw new Error("note is too long");
   }
   if (!(iv instanceof Uint8Array) || iv.length !== IV_LEN) {

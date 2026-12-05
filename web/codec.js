@@ -7,6 +7,7 @@ export const IV_LEN = 12;
 export const MIN_CIPHERTEXT = 16;
 export const MAX_CIPHERTEXT = 4608;
 export const MAX_PLAINTEXT_BYTES = 4096;
+export const MAX_SEALED_INNER_BYTES = MAX_PLAINTEXT_BYTES + 1;
 export const CHUNK_LEN = 736;
 export const STATE_COMPLETE = 0;
 export const STATE_INCOMPLETE = 1;

@@ -1,5 +1,6 @@
 import { MAX_CIPHERTEXT } from "./codec.js";
 import { decryptNote, encryptNote } from "./crypto.js";
+import { isMarkedIv, openFormat2Inner } from "./sealed-format.js";
 export const QUICKNET_URL = "https://api.drand.sh/52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971";
 export const QUICKNET_HASH = "52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971";
 export const QUICKNET_PUBLIC_KEY = "83cf0f2896adee7eb8b5f01fcad3912212c437e0073e911fb90022d3e760183c8c4b450b6a0a6c3ac6a5776a2d1064510d1fec758c921cc22b0e17e63aaf4bcb5ed66304de9cf809bd274ca73bab4af5a6e9c76a4bc09e76eae8991ef5ece45a";
@@ -134,13 +135,13 @@ export async function fetchQuicknetSignature(round) {
   }
   return out;
 }
-export async function sealNote(plaintext, rawKey, revealUnix) {
+export async function sealNote(plaintext, rawKey, revealUnix, opts = {}) {
   const round = roundForRevealUnix(revealUnix);
   const unlockUnix = roundPublicationUnix(round);
   if (unlockUnix < revealUnix || unlockUnix - revealUnix >= QUICKNET_PERIOD) {
     throw new Error("round mapping failed");
   }
-  const { iv, ciphertext: aes } = await encryptNote(plaintext, rawKey);
+  const { iv, ciphertext: aes } = opts.iv ? await encryptNote(plaintext, rawKey, opts.iv) : await encryptNote(plaintext, rawKey);
   const lib = await loadLib();
   const client = await quicknetClient();
   await assertQuicknetInfo();
@@ -155,7 +156,15 @@ export async function sealNote(plaintext, rawKey, revealUnix) {
   }
   return { iv, ciphertext, round, unlockUnix };
 }
-export async function decryptHybrid(ciphertext, rawKey, iv) {
+export async function decryptHybridDetailed(ciphertext, rawKey, iv, { note = null } = {}) {
+  const aes = await openTimeLock(ciphertext);
+  if (isMarkedIv(iv)) {
+    const { text, ...sealed } = await openFormat2Inner({ aes, key: rawKey, iv, note });
+    return { plaintext: text, sealed };
+  }
+  return { plaintext: await decryptNote(aes, rawKey, iv), sealed: null };
+}
+async function openTimeLock(ciphertext) {
   const meta = readTlockMeta(ciphertext);
   if (meta.chainHash !== QUICKNET_HASH) {
     throw new Error("Refusing a time-lock ciphertext for a different time-lock chain");
@@ -167,10 +176,12 @@ export async function decryptHybrid(ciphertext, rawKey, iv) {
   const client = await quicknetClient();
   await assertQuicknetInfo();
   const opened = await quiet(() => lib.timelockDecrypt(bytesToLatin1(ciphertext), client));
-  const aes = opened instanceof Uint8Array ? new Uint8Array(opened) : latin1ToBytes(String(opened));
-  return decryptNote(aes, rawKey, iv);
+  return opened instanceof Uint8Array ? new Uint8Array(opened) : latin1ToBytes(String(opened));
 }
-export async function openHybridNote({ ciphertext, iv, rawKey, revealUnix, nowUnix }) {
+export async function decryptHybrid(ciphertext, rawKey, iv, opts = {}) {
+  return (await decryptHybridDetailed(ciphertext, rawKey, iv, opts)).plaintext;
+}
+export async function openHybridNote({ ciphertext, iv, rawKey, revealUnix, nowUnix, note = null }) {
   if (!Number.isFinite(revealUnix) || !Number.isFinite(nowUnix)) {
     throw new Error("clock must be a finite unix second");
   }
@@ -185,6 +196,6 @@ export async function openHybridNote({ ciphertext, iv, rawKey, revealUnix, nowUn
   if (nowUnix < openAt) {
     return { status: "sealed", secondsRemaining: openAt - nowUnix, round: meta.round, openAt };
   }
-  const plaintext = await decryptHybrid(ciphertext, rawKey, iv);
-  return { status: "revealed", plaintext, round: meta.round, openAt };
+  const { plaintext, sealed } = await decryptHybridDetailed(ciphertext, rawKey, iv, { note });
+  return { status: "revealed", plaintext, round: meta.round, openAt, ...sealed ? { sealed } : {} };
 }

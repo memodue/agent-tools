@@ -5,6 +5,7 @@ import { PROGRAM_ID } from "./program-id.js";
 import { complianceAddress } from "./compliance-core.js";
 import { gateUnavailableReason } from "./gate-config.js";
 import { buildGatedReaderLink } from "./reader-core.js";
+import { buildSealed, keyBinding, markedIv, REVISION_FILL, SEALED_FORMAT_2, SEALED_FORMAT_LEGACY, wordingHash } from "./sealed-format.js";
 export const TIERS = Object.freeze({ tier1: { name: "Tier 1", flag: "tier1" } });
 export const DEFAULT_READABLE_SECS = 24 * 3600;
 export const CAP_MARGIN_SECS = 120;
@@ -97,7 +98,7 @@ export function tierRuleText(feeTable = null) {
 }
 const randomKey = () => crypto.getRandomValues(new Uint8Array(32));
 export async function createGatedNote({ web3, connection, payer, gateConfig, klass = CLASS_HUMAN, text, requestedUnix, readableSecs, reader = null, allowEarlyClose = false, nowUnix = Math.floor(Date.now() / 1e3), feeTable = null, pageHref, sealNote, wrapK2, writeGatedAccount, onStep = () => {
-}, note = web3.Keypair.generate(), maxFeeLamports = void 0, programId = void 0, onSent = null, onWait = null }) {
+}, note = web3.Keypair.generate(), maxFeeLamports = void 0, programId = void 0, onSent = null, onWait = null, sealFormat = SEALED_FORMAT_LEGACY, publishWordingHash = false, formatRevision = REVISION_FILL }) {
   if (reader) reader = new web3.PublicKey(reader).toBase58();
   const maxFee = maxFeeLamports !== void 0 ? maxFeeLamports : tierPrice(feeTable).lamports;
   if (maxFee == null) throw new Error("could not read the current create fee from the chain, so the create cannot set its max fee; nothing was sent. Reload and try again.");
@@ -108,7 +109,22 @@ export async function createGatedNote({ web3, connection, payer, gateConfig, kla
   onStep("seal");
   const clampedUnix = clampUnlock({ requestedUnix, nowUnix, feeTable });
   const liftedForClock = clampedUnix > requestedUnix;
-  const sealed = await sealNote(text, key, alignToQuicknetGrid(clampedUnix));
+  const format2 = sealFormat === SEALED_FORMAT_2 || publishWordingHash === true;
+  if (!format2 && sealFormat !== SEALED_FORMAT_LEGACY) throw new Error("unknown sealed format");
+  let sealed;
+  let published = null;
+  if (format2) {
+    const iv = markedIv();
+    const salt = crypto.getRandomValues(new Uint8Array(32));
+    const binding = await keyBinding(key, note.publicKey.toBytes(), iv);
+    const inner = buildSealed({ binding, salt, text, revision: formatRevision });
+    if (publishWordingHash) published = await wordingHash(salt, text);
+    salt.fill(0);
+    sealed = await sealNote(inner, key, alignToQuicknetGrid(clampedUnix), { iv });
+    if (!(sealed.iv instanceof Uint8Array) || sealed.iv.length !== iv.length || !sealed.iv.every((b, i) => b === iv[i])) throw new Error("the sealer did not use the sealed format 2 IV; nothing was sent");
+  } else {
+    sealed = await sealNote(text, key, alignToQuicknetGrid(clampedUnix));
+  }
   const revealUnix = alignToQuicknetGrid(sealed.unlockUnix);
   const plan = planExpiry({ revealUnix, readableSecs, nowUnix, feeTable });
   if (!plan.ok) refusePlan(plan);
@@ -125,7 +141,7 @@ export async function createGatedNote({ web3, connection, payer, gateConfig, kla
     throw error;
   }
   k2.fill(0);
-  return { ...written, link, revealUnix, expiryUnix: plan.expiryUnix, clamped: plan.clamped, liftedForClock, round: sealed.round, maxFeeLamports: maxFee };
+  return { ...written, link, revealUnix, expiryUnix: plan.expiryUnix, clamped: plan.clamped, liftedForClock, round: sealed.round, maxFeeLamports: maxFee, ...format2 ? { sealFormat: SEALED_FORMAT_2 } : {}, ...published ? { wordingHash: published } : {} };
 }
 export const FEE_LOADING_TEXT = "reading the current fee from the chain…";
 export const FEE_FAILED_TEXT = "could not read the current fee from the chain; reload to try again (your wallet shows the exact fee before you sign)";
