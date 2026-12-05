@@ -1,4 +1,4 @@
-import { RENT_EXPLAINER, rentSol, TIER1_GATE_FEE_NOTE, WALLET_RENT_EXEMPT_LAMPORTS } from "./read-rent.js";
+import { NETWORK_AND_GATE_FEE_UPPER_LAMPORTS, RENT_EXPLAINER, rentSol, TIER1_GATE_FEE_NOTE, WALLET_RENT_EXEMPT_LAMPORTS } from "./read-rent.js";
 import { ACCOUNT_NOT_FOUND } from "./chain.js";
 import { complianceAddress } from "./compliance-core.js";
 import { decodeGateNote, decodeGateState, gateDecision, TAKEDOWN_FINAL, TAKEDOWN_PENDING } from "./gate-core.js";
@@ -97,14 +97,14 @@ export function gateWaitText(secondsToGo, tier) {
   return `The ${tier} gate follows the Solana clock, which has not reached the unlock time yet. The gate unlocks in about ${when}; nothing was signed or paid. Tap again then.`;
 }
 export function gateRefusalText(result, tier) {
-  if (result.needsWallet) return `Reading a ${tier} note needs a Solana wallet that can sign transactions (Phantom). Open the link in a browser with Phantom installed.`;
+  if (result.needsWallet) return `Reading a ${tier} note needs a Solana browser wallet, such as Phantom, that can sign transactions. Open the link in a browser with a Solana browser wallet installed.`;
   if (result.cancelled) return "The wallet request was cancelled. Nothing was signed or paid.";
   if (result.feeUnknown) return readFeeErrorText(result.feeUnknown, null);
   if (result.noFunds) {
     const rentBit = rentSol(result.noFunds.rentLamports) ? `about ${rentSol(result.noFunds.rentLamports)} devnet SOL of Solana rent you claim back after reading` : "Solana rent you claim back after reading";
     const keep = rentSol(result.noFunds.keepLamports ?? WALLET_RENT_EXEMPT_LAMPORTS);
     const keepBit = keep ? `about ${keep} devnet SOL that Solana requires your wallet to keep` : "the amount Solana requires your wallet to keep";
-    return `Your wallet ${short(result.noFunds.reader)} has ${sol(result.noFunds.balance)} on devnet. A read needs at least ${sol(result.noFunds.needed)}: ${readFeeText(result.noFunds.readFeeLamports)}, about 0.00002 devnet SOL of network and gate fees, ${rentBit}, and ${keepBit}. ${TIER1_GATE_FEE_NOTE}`;
+    return `Your wallet ${short(result.noFunds.reader)} has ${sol(result.noFunds.balance)} on devnet. A read needs at least ${sol(result.noFunds.needed)}: ${readFeeText(result.noFunds.readFeeLamports)}, up to about ${sol(NETWORK_AND_GATE_FEE_UPPER_LAMPORTS)} of network and gate fees, ${rentBit}, and ${keepBit}. ${TIER1_GATE_FEE_NOTE}`;
   }
   if (result.limited) return `The ${tier} gate is busy (${result.limited}). Try again in a minute.`;
   if (result.gate?.name === "ReaderSanctioned") return `This wallet can't read notes: it is flagged by a sanctions list MemoDue enforces, so the ${tier} gate does not release the key to it. Nothing was signed or paid.`;
@@ -136,12 +136,12 @@ function rentPhrase(lamports) {
   const n = rentSol(lamports);
   return n ? `about ${n} devnet SOL of Solana rent` : "Solana rent";
 }
-export function tier1CostText({ readLamports = 21e3, frontLamports = null, readFeeLamports = null } = {}) {
-  return `Reading costs ${readFeeText(readFeeLamports)} plus about ${sol(readLamports)} in network and gate fees, paid by your wallet, with one wallet approval. Your wallet also pays ${rentPhrase(frontLamports)}, which comes back when you claim it after reading. If a read stalls, the read fee is not returned, and trying again pays it again. ${RENT_EXPLAINER} ${TIER1_GATE_FEE_NOTE}`;
+export function tier1CostText({ readLamports = NETWORK_AND_GATE_FEE_UPPER_LAMPORTS, frontLamports = null, readFeeLamports = null } = {}) {
+  return `Reading costs ${readFeeText(readFeeLamports)} plus up to about ${sol(NETWORK_AND_GATE_FEE_UPPER_LAMPORTS)} in network and gate fees, paid by your wallet, with one wallet approval. Your wallet also pays ${rentPhrase(frontLamports)}, which comes back when you claim it after reading. If a read stalls, the read fee is not returned, and trying again pays it again. ${RENT_EXPLAINER} ${TIER1_GATE_FEE_NOTE}`;
 }
-export function tier1StepText(_step = 1, { readLamports = 21e3, frontLamports = null, readFeeLamports = null } = {}) {
+export function tier1StepText(_step = 1, { readLamports = NETWORK_AND_GATE_FEE_UPPER_LAMPORTS, frontLamports = null, readFeeLamports = null } = {}) {
   const fee = readFeeLamports ? `${sol(readFeeLamports)} read fee, ` : "";
-  return `Unlock the key: ${fee}about ${sol(readLamports)} in network and gate fees plus ${rentPhrase(frontLamports)} you can claim back. Approve it in your wallet… ${TIER1_GATE_FEE_NOTE}`;
+  return `Unlock the key: ${fee}up to about ${sol(NETWORK_AND_GATE_FEE_UPPER_LAMPORTS)} in network and gate fees plus ${rentPhrase(frontLamports)} you can claim back. Approve it in your wallet… ${TIER1_GATE_FEE_NOTE}`;
 }
 export function rentHeldText({ frontLamports = null } = {}) {
   const n = rentSol(frontLamports);

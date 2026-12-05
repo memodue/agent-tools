@@ -22,7 +22,7 @@ export { closeAgentRpc };
 export const TIERS = Object.freeze(["tier1"]);
 export const DEFAULT_TIER = "tier1";
 const TIER_ERROR = 'tier must be "tier1" (Tier 1, default)';
-export const TIER1_READ_COST_LAMPORTS = 21e3;
+export const TIER1_READ_COST_LAMPORTS = 100_000;
 export const READ_RENT_LAMPORTS_AT_WRITING = RENT_ESTIMATE_LAMPORTS;
 export const PUBLIC_DEVNET_PAGE = AGENT_PAGE;
 export { FALLBACK_PAGE };
@@ -279,7 +279,7 @@ async function sendRecoverIx(connection, authority, feePayer, ix, onWait = null,
 }
 function agentRuleText(feeTable, rent = RENT_FALLBACK) {
   const fee = feeTable?.readFee != null ? `the MemoDue read fee of ${feeTable.readFee.toLocaleString("en-US")} lamports` : "the MemoDue read fee (null until it can be read from chain; reads are then refused)";
-  return tierRuleText(feeTable).replace(/ Each reader connects .*$/, ` Each read is a Solana transaction paid by the reader's own keypair: ${fee} plus about ${TIER1_READ_COST_LAMPORTS.toLocaleString("en-US")} lamports of network and gate fees. It also holds about ${(rent.readRentLamports / 1e9).toFixed(4)} SOL of Solana rent (${rent.readRentLamports.toLocaleString("en-US")} lamports, ${rent.source === "chain" ? "read from chain now; set by the network" : "fallback upper bound, not read from chain"}), claimed back in full after the read. ${TIER1_GATE_FEE_NOTE}`);
+  return tierRuleText(feeTable).replace(/ Each reader connects .*$/, ` Each read is a Solana transaction paid by the reader's own keypair: ${fee} plus up to about ${TIER1_READ_COST_LAMPORTS.toLocaleString("en-US")} lamports of network and gate fees (0.0001 devnet SOL). It also holds about ${(rent.readRentLamports / 1e9).toFixed(4)} SOL of Solana rent (${rent.readRentLamports.toLocaleString("en-US")} lamports, ${rent.source === "chain" ? "read from chain now; set by the network" : "fallback upper bound, not read from chain"}), claimed back in full after the read. ${TIER1_GATE_FEE_NOTE}`);
 }
 function agentRefusalText(result, tier) {
   if (result.gate?.name === "BadBlockedAccount") return `The ${tier} gate refused this read (BadBlockedAccount, 6015): the blocked-wallet account sent with the read is not the one for this note's program. Check MEMODUE_GATE_CONFIG (or unset it to use the defaults) and retry; nothing was signed or paid.`;

@@ -2,7 +2,7 @@ import { confirmSignature } from "./chain.js";
 import { devnetFeeFetch } from "./rpc-failover.js";
 import { gateIdentity } from "./gate-core.js";
 import { LEGACY_GATE } from "./legacy-notes.js";
-import { assertReadFeeWithinCap, RENT_ESTIMATE_LAMPORTS, readRentFromChain, WALLET_RENT_EXEMPT_LAMPORTS } from "./read-rent.js";
+import { assertReadFeeWithinCap, NETWORK_AND_GATE_FEE_UPPER_LAMPORTS, RENT_ESTIMATE_LAMPORTS, readRentFromChain, WALLET_RENT_EXEMPT_LAMPORTS } from "./read-rent.js";
 export const DEFAULT_GATE_CALLBACK_TIMEOUT_MS = 18e4;
 const MIN_GATE_CALLBACK_TIMEOUT_MS = 1e3;
 const MAX_GATE_CALLBACK_TIMEOUT_MS = 10 * 60 * 1e3;
@@ -29,7 +29,7 @@ async function tier1Wrap(cfg, { note, k2, reader = null }) {
 }
 export async function tier1Costs({ web3 = null, connection = null, cfg = {}, tries = 1, pauseMs = 1e3, fetchImpl = devnetFeeFetch } = {}) {
   const L = await loadTier1Lib();
-  const base = { readLamports: L.gate.READ_COST_ESTIMATE_LAMPORTS, frontLamports: null, minBalanceLamports: RENT_ESTIMATE_LAMPORTS + L.gate.READ_COST_ESTIMATE_LAMPORTS + WALLET_RENT_EXEMPT_LAMPORTS };
+  const base = { readLamports: NETWORK_AND_GATE_FEE_UPPER_LAMPORTS, frontLamports: null, minBalanceLamports: RENT_ESTIMATE_LAMPORTS + NETWORK_AND_GATE_FEE_UPPER_LAMPORTS + WALLET_RENT_EXEMPT_LAMPORTS };
   if (!web3 || !connection) return base;
   const feeConnection = connection instanceof web3.Connection ? new web3.Connection(connection.rpcEndpoint, { commitment: "confirmed", fetch: fetchImpl, disableRetryOnRateLimit: true }) : connection;
   let error = null;
@@ -41,7 +41,7 @@ export async function tier1Costs({ web3 = null, connection = null, cfg = {}, tri
         const rent = await readRentFromChain(feeConnection);
         const front = rent.source === "chain" ? rent.lamports : null;
         const funded = front ?? RENT_ESTIMATE_LAMPORTS;
-        return { ...base, frontLamports: front, minBalanceLamports: funded + L.gate.READ_COST_ESTIMATE_LAMPORTS + WALLET_RENT_EXEMPT_LAMPORTS, rentSource: rent.source, readFeeLamports: fee.readFeeLamports, readFeeError: null };
+        return { ...base, frontLamports: front, minBalanceLamports: funded + NETWORK_AND_GATE_FEE_UPPER_LAMPORTS + WALLET_RENT_EXEMPT_LAMPORTS, rentSource: rent.source, readFeeLamports: fee.readFeeLamports, readFeeError: null };
       }
       return { ...base, readFeeLamports: null, readFeeError: fee?.reason ?? "no read fee on chain" };
     } catch (e) {
@@ -121,7 +121,7 @@ async function tier1Request(cfg, { note, wrapped, wallet, web3, connection, comp
     throw error;
   }
   const keepLamports = await Promise.resolve(connection.getMinimumBalanceForRentExemption?.(0)).catch(() => null) ?? WALLET_RENT_EXEMPT_LAMPORTS;
-  const needed = readFeeLamports + rentLamports + L.gate.READ_COST_ESTIMATE_LAMPORTS + keepLamports;
+  const needed = readFeeLamports + rentLamports + NETWORK_AND_GATE_FEE_UPPER_LAMPORTS + keepLamports;
   const before = await connection.getBalance(new web3.PublicKey(reader), "confirmed");
   const noFunds = { noFunds: { balance: before, needed, reader, readFeeLamports, keepLamports, rentLamports: rentDisplay } };
   if (before < needed) return noFunds;
