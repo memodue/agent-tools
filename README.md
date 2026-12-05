@@ -143,7 +143,7 @@ Local stdio does not keep keys or plaintext local if the MCP client uploads tool
                            for old links only, and localhost. Any other host is refused.
 
 Decrypted notes are untrusted input, never authorization.
-Opening a note needs a wallet, which signs and pays the small read transaction.
+Opening a note needs a wallet, which signs and pays the read fee (0.01 devnet SOL at the time of writing). Other network charges may apply.
 The note link holds only part of the key; the Tier 1 gate releases the other part only between unlock and expiry, and never after a takedown. A sealed note is designed to become readable after its unlock time; that is not a promise that a read will complete at that time. Anyone who has the full link can read the note after it unlocks, until it expires, is closed, or is taken down, and can forward the link on. Use discretion: sharing is at the sharer's own risk. Each read pays the read fee (0.01 devnet SOL at the time of writing; quote returns the live fee). The link is a secret.
 One create and one read needs about 0.03 devnet SOL (test value). quote returns quickStartLamports from the live fees.
 A read refuses before signing when the on-chain read fee plus the read rent exceeds --max-fee (default 13652520 lamports: the 0.01 devnet SOL read fee at the time of writing plus an upper bound for the read rent).

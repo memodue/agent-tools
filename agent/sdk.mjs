@@ -22,7 +22,7 @@ export { closeAgentRpc };
 export const TIERS = Object.freeze(["tier1"]);
 export const DEFAULT_TIER = "tier1";
 const TIER_ERROR = 'tier must be "tier1" (Tier 1, default)';
-export const TIER1_READ_COST_LAMPORTS = 100_000;
+export const TIER1_READ_COST_LAMPORTS = 1e5;
 export const READ_RENT_LAMPORTS_AT_WRITING = RENT_ESTIMATE_LAMPORTS;
 export const PUBLIC_DEVNET_PAGE = AGENT_PAGE;
 export { FALLBACK_PAGE };
