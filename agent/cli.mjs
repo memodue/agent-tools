@@ -18,14 +18,14 @@ Commands:
 Keypairs come from the environment (MEMODUE_KEYPAIR, MEMODUE_READER_KEYPAIR), never from flags.
 A value flag is written --flag <value> or --flag=<value>. A boolean flag is written --flag, or --flag=1, --flag=true, --flag=0, --flag=false.
 An unknown flag stops the command and lists the valid flags. Nothing is fetched from the network and nothing is signed.
-Exit codes: 0 success (status exits 0 for waiting, expired, or closed-or-missing); 1 a refusal; 2 an unexpected error.
+Exit codes: 0 success (status exits 0 for waiting, expired, closed, or missing); 1 a refusal; 2 an unexpected error.
 node agent/cli.mjs --help
 node agent/cli.mjs <command> --help`, quote: `usage: node agent/cli.mjs quote [--tier tier1] [--class human|agent]
 Prints the live create fee, read fee, caps, readCostLamports, shortNoteRentLamports, shortNoteAccountLen, rentPerByteLamports and createTxLamports as JSON. shortNoteRentLamports is rent for a shortNoteAccountLen-byte note. rentPerByteLamports is the network rent-exempt rate (tombstoneLamports is the 0-byte minimum; a short note adds shortNoteAccountLen times this rate). A note's account is shortNoteAccountLen plus one byte per UTF-8 byte of text above the 13-byte short-note example. --text or --text-file also returns textNoteAccountLen and textNoteRentLamports for that text. createTxLamports is the create transaction's network fee (10,000 lamports at the time of writing), not the MemoDue create fee.`, create: `usage: node agent/cli.mjs create [--tier tier1] (--in <duration> | --at <ISO time>) [--readable <duration>] (--text <text> | --text-file <file>) [--reader <wallet>] [--allow-early-close] [--max-fee <lamports>] --link-out <file>
 --in is how long until unlock (default 5m). --readable is the reading window after unlock (default 24h; status reports it as expiryUnix). --grace is an alias for --readable.
 --allow-early-close lets any wallet close the note from its unlock time (set at create, cannot be changed later). Without it nobody, the creator included, can close the note before the reading window ends.
 --max-fee is the most you agree to pay as the create fee. --link-out is required: the secret link is written to that mode 0600 file and is never printed, also when the create is sent but not confirmed. The file is written when the create transaction is sent. The file must not already exist, must not be a symlink, and its folder must exist. A create refused before it is sent (including a missing, existing or bad --link-out) signs nothing, pays nothing and leaves the path untouched.`, status: `usage: node agent/cli.mjs status <account>
-Address only. No key and no fee. Exits 0 when the status is fetched, including when phase is waiting, expired, or closed-or-missing. Exits 1 only if the status cannot be read.`, read: `usage: node agent/cli.mjs read (<link> | --link-file <file>) [--claim-rent] [--max-fee <lamports>] [--out <file>] [--ignore-gate-status]
+Address only. No key and no fee. Prints JSON: phase, times as epoch seconds and ISO 8601 UTC (unlockAt, expiryAt = Reading window ends, closableFrom, serverNow), secondsToUnlock and secondsToExpiry (null once past), readWindowSecs, allowEarlyClose (true: anyone can close the note from its unlock time) and closeRule. A one-line summary goes to stderr. Phases: waiting, readable, expired, closed, missing, taken-down, suspended, unfinished, unsupported, unreadable, no-key, gate-off. Exits 0 when the status is fetched, including when phase is waiting, expired, closed, or missing. Exits 1 only if the status cannot be read.`, read: `usage: node agent/cli.mjs read (<link> | --link-file <file>) [--claim-rent] [--max-fee <lamports>] [--out <file>] [--ignore-gate-status]
 --claim-rent claims the Solana rent this read holds (and any other unclaimed read rent of this wallet) in a later transaction.
 --max-fee caps the read fee plus the read rent. Above that, nothing is signed.
 --out writes the plaintext to a mode 0600 file and replaces the plaintext field in the JSON with a pointer to that file.
@@ -39,6 +39,11 @@ export function helpTopic(command, opts = {}) {
   if (opts.help === true || opts.h === true) return CLI_USAGE[command] ? command : "global";
   if (!command || command === "help" || command === "--help" || command === "-h") return "global";
   return null;
+}
+export function statusSummaryLine(body) {
+  if (!body.unlockAt) return `memodue: status ${body.phase}`;
+  const close = body.allowEarlyClose === true ? "anyone can close it from unlock" : body.allowEarlyClose === false ? "no early close" : "read only here";
+  return `memodue: status ${body.phase}; unlocks ${body.unlockAt}; Reading window ends ${body.expiryAt}; ${close}`;
 }
 export { writeLinkFile };
 export function applyTextOut(body, { out = null, isError = false, field = "plaintext" } = {}) {
@@ -209,6 +214,8 @@ ${CLI_USAGE.create}`);
     body = applyTextOut(body, { out: parsed.opts.out, isError: Boolean(result.isError) }).body;
   }
   process.stdout.write(`${resultJson(body)}
+`);
+  if (name === "memodue_note_status" && !result.isError) process.stderr.write(`${statusSummaryLine(body)}
 `);
   await closeAgentRpc();
   process.exitCode = result.isError ? 1 : 0;
