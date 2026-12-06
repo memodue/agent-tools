@@ -48,7 +48,7 @@ function isLocalUrl(href) {
     return false;
   }
 }
-export const TOMBSTONE_COST_LAMPORTS_AT_WRITING = 650240;
+export const TOMBSTONE_COST_LAMPORTS_AT_WRITING = 329600;
 export const MIN_AGENT_UNLOCK_SECS = 60;
 export const SHORT_NOTE_PLAINTEXT = "meet at 10:00";
 export const SHORT_NOTE_PLAINTEXT_BYTES = new TextEncoder().encode(SHORT_NOTE_PLAINTEXT).length;
