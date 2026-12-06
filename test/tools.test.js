@@ -27,7 +27,7 @@ test("default link host is the agent devnet site; a foreign MEMODUE_PAGE is refu
 
 function fakeChain(balances) {
   const seq = [...balances];
-  return { getBalance: async (key) => (key.toBase58() === fakeChain.tomb ? 650_240 : seq.shift()) };
+  return { getBalance: async (key) => (key.toBase58() === fakeChain.tomb ? 329_600 : seq.shift()) };
 }
 
 test("closeNote calls the creator close and reports refund + permanent tombstone", async () => {
@@ -50,9 +50,9 @@ test("closeNote calls the creator close and reports refund + permanent tombstone
   assert.equal(called.account, account);
   assert.equal(r.refundedLamports, 2_667_080);
   assert.equal(r.tombstone.address, fakeChain.tomb);
-  assert.equal(r.tombstone.lamports, 650_240);
+  assert.equal(r.tombstone.lamports, 329_600);
   assert.equal(r.tombstone.refundable, false);
-  assert.equal(TOMBSTONE_COST_LAMPORTS_AT_WRITING, 650_240);
+  assert.equal(TOMBSTONE_COST_LAMPORTS_AT_WRITING, 329_600);
   await assert.rejects(closeNote({ account, payer: null, connection: fakeChain([]) }), /creator keypair/);
 });
 
