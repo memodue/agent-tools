@@ -155,3 +155,7 @@ The tools wait 180 seconds for the gate callback (MEMODUE_GATE_TIMEOUT_MS: milli
 Never pass a keypair as a tool argument; never commit keypairs, `.env` files or RPC keys.
 
 This tree was synced from source commit 8784e85ffa0a30037c236d7c9b7b82d482a9ac0d (4 December 2026).
+
+## Licence
+
+Licensed under the Apache License, Version 2.0. See LICENSE and NOTICE.
